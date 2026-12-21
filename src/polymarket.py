@@ -167,14 +167,28 @@ def merged_history(
 
     Polymarket caps fine-grained history to a recent window: ``fidelity=60``
     (hourly) returns only ~30 days, while ``fidelity=1440`` (daily) reaches back
-    to market creation. Fetching both and merging by timestamp yields the full
-    span with fine resolution over the recent window. Later fidelities win on
-    exact-timestamp collisions (rare).
+    to market creation. Fetching both and merging yields the full span with fine
+    resolution over the recent window. Coarser buckets on or after the first
+    coarser-bucket boundary covered by finer data are dropped so a daily 00:00
+    UTC bucket on a market's launch day cannot inject a pre-launch quote.
     """
+    per_fid: list[tuple[int, list[tuple[int, float]]]] = [
+        (fid, prices_history(token_id, fidelity=fid)) for fid in fidelities
+    ]
     by_t: dict[int, float] = {}
-    for fid in fidelities:
-        for t, p in prices_history(token_id, fidelity=fid):
-            by_t[t] = p
+    # Process finest -> coarsest, tracking earliest timestamp already covered.
+    earliest_fine: int | None = None
+    for fid, pts in sorted(per_fid, key=lambda item: item[0]):
+        bucket_s = fid * 60
+        cutoff = (earliest_fine // bucket_s) * bucket_s if earliest_fine is not None else None
+        for t, p in pts:
+            if cutoff is not None and t >= cutoff:
+                continue
+            if t not in by_t:
+                by_t[t] = p
+        if pts:
+            first_t = pts[0][0]
+            earliest_fine = first_t if earliest_fine is None else min(earliest_fine, first_t)
     return sorted(by_t.items())
 
 

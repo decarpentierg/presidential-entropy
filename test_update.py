@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from unittest import mock
 
-from src import polymarket, update
+from src import entropy, polymarket, update
 
 DAY = 86400
 NOW = update.SITE_START + 200 * DAY
@@ -98,10 +98,38 @@ def test_fetch_all_histories_raises_when_all_fail():
             raise AssertionError("expected RuntimeError when 0 candidates fetched")
 
 
+def test_strip_opening_artefacts_drops_untraded_midpoint_only():
+    # Newly listed market: midnight daily + launch hourly quote at 0.495, then settles to 0.0005
+    t0 = update.SITE_START + 100 * DAY
+    noisy = [(t0, 0.495), (t0 + 19 * 3600, 0.495), (t0 + 20 * 3600, 0.0005), (t0 + 21 * 3600, 0.0005)]
+    cleaned = entropy.strip_opening_artefacts(noisy)
+    assert cleaned == noisy[2:], cleaned
+
+    # Real ~50% frontrunner stays near 0.48 -> must NOT be stripped
+    real_leader = [(t0, 0.495), (t0 + 3600, 0.48), (t0 + 2 * 3600, 0.46)]
+    assert entropy.strip_opening_artefacts(real_leader) == real_leader
+
+
+def test_merged_history_drops_coarse_points_inside_fine_window():
+    day0 = 1796860800  # 2026-12-10 00:00 UTC
+    daily = [(day0 - DAY, 0.1), (day0, 0.495)]
+    hourly = [(day0 + 19 * 3600, 0.005), (day0 + 20 * 3600, 0.004)]
+
+    def fake_hist(token_id, *, fidelity=60, interval="max"):
+        return daily if fidelity == 1440 else hourly
+
+    with mock.patch.object(polymarket, "prices_history", side_effect=fake_hist):
+        merged = polymarket.merged_history("tok", fidelities=(1440, 60))
+
+    assert merged == [(day0 - DAY, 0.1), (day0 + 19 * 3600, 0.005), (day0 + 20 * 3600, 0.004)], merged
+
+
 if __name__ == "__main__":
     test_keep_indices_thins_old_points_only()
     test_candidates_columns_sum_to_one()
     test_prices_history_follows_cursor_pagination()
     test_get_fails_fast_on_non_retryable_4xx()
     test_fetch_all_histories_raises_when_all_fail()
+    test_strip_opening_artefacts_drops_untraded_midpoint_only()
+    test_merged_history_drops_coarse_points_inside_fine_window()
     print("ok")

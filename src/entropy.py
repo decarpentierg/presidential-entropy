@@ -22,6 +22,50 @@ from __future__ import annotations
 import math
 
 
+def strip_opening_artefacts(
+    series: list[tuple[int, float]],
+    *,
+    midpoint: tuple[float, float] = (0.45, 0.55),
+    window_s: int = 86400,
+    settle_s: int = 172800,
+    drop_ratio: float = 3.0,
+) -> list[tuple[int, float]]:
+    """Drop un-traded ~0.50 opening quotes from newly listed Polymarket markets.
+
+    Before a new candidate market receives real trades, Polymarket's empty book
+    quotes its midpoint (~0.485–0.495), and the daily bucket stamps that quote
+    at 00:00 UTC — injecting a phantom ~50% candidate for up to 20 hours until
+    the price collapses to its real level. Only leading points within
+    ``window_s`` of the first observation that sit in ``midpoint`` and drop by
+    at least ``drop_ratio`` within ``settle_s`` are removed.
+    """
+    if len(series) < 2:
+        return series
+    t0 = series[0][0]
+    settled = [p for t, p in series if t0 < t <= t0 + settle_s]
+    if not settled:
+        return series
+    min_settled = min(settled)
+    i = 0
+    while i < len(series) and series[i][0] <= t0 + window_s:
+        p = series[i][1]
+        if midpoint[0] <= p <= midpoint[1] and min_settled <= p / drop_ratio:
+            i += 1
+        else:
+            break
+    return series[i:] if i < len(series) else series
+
+
+def clean_series(
+    series_by_candidate: dict[str, list[tuple[int, float]]],
+) -> dict[str, list[tuple[int, float]]]:
+    """Return a copy of the per-candidate store with opening artefacts stripped."""
+    return {
+        name: strip_opening_artefacts(pts)
+        for name, pts in series_by_candidate.items()
+    }
+
+
 def build_matrix(
     series_by_candidate: dict[str, list[tuple[int, float]]],
 ) -> tuple[list[str], list[int], dict[str, list[float | None]]]:

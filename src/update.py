@@ -71,7 +71,7 @@ def _save_series(series: dict[str, list[tuple[int, float]]]) -> None:
 
 
 def _build_history(series: dict[str, list[tuple[int, float]]]) -> dict:
-    names, grid, probs = entropy.build_matrix(series)
+    names, grid, probs = entropy.build_matrix(entropy.clean_series(series))
     modes = entropy.entropy_series(names, grid, probs)
     n_candidates = [
         sum(1 for name in names if probs[name][i] is not None)
@@ -126,7 +126,7 @@ def _build_candidates(series: dict[str, list[tuple[int, float]]]) -> dict:
     with the synthetic ``Other`` atom carrying the residual mass. Each column
     therefore sums to 1, which is what the stacked/snapshot views need.
     """
-    names, grid, probs = entropy.build_matrix(series)
+    names, grid, probs = entropy.build_matrix(entropy.clean_series(series))
     keep = _keep_indices(grid)
 
     out: dict[str, list[float | None]] = {name: [] for name in names}
