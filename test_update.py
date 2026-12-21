@@ -124,6 +124,34 @@ def test_merged_history_drops_coarse_points_inside_fine_window():
     assert merged == [(day0 - DAY, 0.1), (day0 + 19 * 3600, 0.005), (day0 + 20 * 3600, 0.004)], merged
 
 
+def test_entropy_drops_below_threshold_while_candidates_keeps_them():
+    series = {
+        "Leader": [(NOW, 0.60)],
+        "Runner": [(NOW, 0.30)],
+        "Boundary": [(NOW, 0.0015)],  # kept (>= 0.15%)
+        "Dead1": [(NOW, 0.0005)],  # dropped from entropy (< 0.15%)
+        "Dead2": [(NOW, 0.0005)],
+    }
+    hist = update._build_history(series)
+    expected_dist = [0.60 / 0.9015, 0.30 / 0.9015, 0.0015 / 0.9015]
+    expected_nats = entropy.entropy_nats(expected_dist)
+    assert abs(hist["entropy_nats"][0] - expected_nats) < 1e-5, (
+        hist["entropy_nats"][0],
+        expected_nats,
+    )
+    assert hist["method"]["min_prob"] == 0.0015
+
+    # Candidate views must retain <0.15% candidates and the residual Other atom
+    cand = update._build_candidates(series)["candidates"]
+    assert cand["Dead1"][0] == 0.0005
+    assert cand["Dead2"][0] == 0.0005
+    assert cand["Boundary"][0] == 0.0015
+    assert abs(cand["Other"][0] - (1.0 - 0.9025)) < 1e-4
+
+    # Fallback when all candidates are below min_prob
+    assert entropy.to_entropy_distribution([0.0005, 0.0005]) == [0.5, 0.5]
+
+
 if __name__ == "__main__":
     test_keep_indices_thins_old_points_only()
     test_candidates_columns_sum_to_one()
@@ -132,4 +160,5 @@ if __name__ == "__main__":
     test_fetch_all_histories_raises_when_all_fail()
     test_strip_opening_artefacts_drops_untraded_midpoint_only()
     test_merged_history_drops_coarse_points_inside_fine_window()
+    test_entropy_drops_below_threshold_while_candidates_keeps_them()
     print("ok")

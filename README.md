@@ -32,15 +32,15 @@ hand-curated list (`SPECTRUM` in `docs/app.js`), edit it there.
   both daily (`bucket_seconds=86400`, full history back to ~Nov 2025) and hourly
   (`bucket_seconds=3600`, recent ~30 days) and merge them.
 
-**Probability model.** Each candidate's probability is its "Yes" price. At each timestamp,
-with `S = Σ pᵢ` over candidates that exist then:
-- `S < 1` → add a synthetic **"Other"** atom of mass `1 − S`;
-- `S ≥ 1` → renormalize the candidates by `S` (over-round from bid/ask spreads).
-
-Entropy `H = −Σ pᵢ ln pᵢ` is computed over that distribution. The four units are transforms
-of one another (`bits = nats/ln2`, `dits = nats/ln10`, `effective candidates = e^nats`).
-*Limitation:* lumping all unnamed candidates into one "Other" atom slightly understates the
-true diversity.
+**Probability model.** Each candidate's probability is its "Yes" price.
+- **Entropy:** candidate markets below `0.15%` (`p < 0.0015`) are dropped to exclude empty
+  order books stuck at Polymarket's `0.05%` tick floor, and the remaining candidates are
+  renormalized to sum to `1`. Entropy `H = −Σ pᵢ ln pᵢ` is computed over that distribution,
+  and the four units are transforms of one another (`bits = nats/ln2`, `dits = nats/ln10`,
+  `effective candidates = e^nats`).
+- **Candidate & bloc views (`Snapshot`, `Lines`, `Stacked`):** all candidates (including
+  `< 0.15%`) are kept. With `S = Σ pᵢ` over live markets, `S < 1` adds a synthetic **"Other"**
+  atom of mass `1 − S`, and `S ≥ 1` renormalizes by `S` (over-round from bid/ask spreads).
 
 ## Architecture (free, all-GitHub)
 

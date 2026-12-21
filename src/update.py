@@ -87,7 +87,8 @@ def _build_history(series: dict[str, list[tuple[int, float]]]) -> dict:
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "method": {
             "prob": "yes_token_price",
-            "residual": "synthesize_other_if_sum_lt_1_else_renormalize",
+            "min_prob": entropy.ENTROPY_MIN_PROB,
+            "residual": "drop_below_min_prob_and_renormalize",
             "fidelities_min": [1440, 60],
         },
         "n_total_candidates": len(names),

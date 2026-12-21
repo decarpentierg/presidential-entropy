@@ -6,9 +6,12 @@ Pipeline:
    irregular timestamps) onto a common time grid, forward-filling each
    candidate's last known price *after* its market's first data point and
    leaving ``None`` before it existed.
-2. ``to_distribution`` turns one row of Yes-prices into a proper probability
-   distribution, applying the residual "Other" rule.
-3. ``entropy_*`` / ``effective_n`` compute the four display modes.
+2. ``to_distribution`` turns one row of Yes-prices into a full probability
+   distribution for the candidate views, applying the residual "Other" rule.
+3. ``to_entropy_distribution`` drops dead/tick-floor candidate markets below
+   ``ENTROPY_MIN_PROB`` (0.15%) and renormalizes the remaining candidates to
+   sum to 1 for the entropy calculation.
+4. ``entropy_*`` / ``effective_n`` compute the four display modes.
 
 The four modes are monotonic transforms of the same quantity (entropy in nats):
 
@@ -20,6 +23,11 @@ The four modes are monotonic transforms of the same quantity (entropy in nats):
 from __future__ import annotations
 
 import math
+
+# Minimum raw Yes-price required for a candidate market to enter the entropy
+# distribution. Excludes empty/dead books quoting Polymarket's 0.05% tick floor
+# (0% bid / 0.1% ask midpoint) while keeping all candidates in the other views.
+ENTROPY_MIN_PROB = 0.0015
 
 
 def strip_opening_artefacts(
@@ -129,6 +137,28 @@ def to_distribution(yes_prices: list[float]) -> list[float]:
     return [p / s for p in clean]
 
 
+def to_entropy_distribution(
+    yes_prices: list[float],
+    *,
+    min_prob: float = ENTROPY_MIN_PROB,
+) -> list[float]:
+    """Convert one row of Yes-prices into the distribution used for entropy.
+
+    Drops candidate markets strictly below ``min_prob`` (default ``0.0015`` =
+    ``0.15%``, excluding dead books at Polymarket's ``0.05%`` tick floor) and
+    renormalizes the remaining candidates so they sum to 1. If every candidate
+    is below ``min_prob``, falls back to renormalizing all positive prices.
+    """
+    clean = [max(0.0, p) for p in yes_prices]
+    kept = [p for p in clean if p >= min_prob]
+    if not kept:
+        kept = [p for p in clean if p > 0.0]
+    s = sum(kept)
+    if s <= 0:
+        return []
+    return [p / s for p in kept]
+
+
 def entropy_nats(dist: list[float]) -> float:
     """Shannon entropy in nats (natural log), with 0*log0 = 0."""
     return -sum(p * math.log(p) for p in dist if p > 0.0)
@@ -151,6 +181,8 @@ def entropy_series(
     candidates: list[str],
     grid: list[int],
     probs: dict[str, list[float | None]],
+    *,
+    min_prob: float = ENTROPY_MIN_PROB,
 ) -> dict[str, list[float | None]]:
     """Compute all four entropy modes per grid point from the prob matrix.
 
@@ -164,7 +196,7 @@ def entropy_series(
             for key in out:
                 out[key].append(None)
             continue
-        dist = to_distribution(row)
+        dist = to_entropy_distribution(row, min_prob=min_prob)
         h = entropy_nats(dist)
         out["nats"].append(h)
         out["bits"].append(h / math.log(2))

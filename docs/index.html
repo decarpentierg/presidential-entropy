@@ -186,23 +186,28 @@
         <summary>Methodology &amp; data notes</summary>
         <div class="methodology-body">
           <p>
-            <strong>Probability model:</strong> Each candidate's implied probability is taken from their
-            Polymarket "Yes" token price. At each timestamp, with <code>S = &Sigma; p<sub>i</sub></code>
-            over live candidate markets: when <code>S &lt; 1</code>, a synthetic <em>"Other"</em> atom of
-            mass <code>1 &minus; S</code> is added; when <code>S &ge; 1</code>, probabilities are
-            renormalized by <code>S</code> to remove bid/ask over-round.
+            <strong>Entropy probability model:</strong> Each candidate's implied probability is taken
+            from their Polymarket "Yes" token price. For the entropy series, candidate markets below
+            <strong>0.15%</strong> (<code>p &lt; 0.0015</code>) are dropped&mdash;filtering out dead
+            order books stuck at Polymarket's 0.05% tick floor (0% bid / 0.1% ask midpoint)&mdash;and
+            the remaining candidates are renormalized so their shares sum to 1.
           </p>
           <p>
             <strong>Entropy units:</strong> Shannon entropy <code>H = &minus;&Sigma; p<sub>i</sub> ln p<sub>i</sub></code>
-            (nats) measures race uncertainty. <strong>Effective candidates</strong> (<code>e<sup>H</sup></code>)
+            (nats) measures race uncertainty over that filtered distribution.
+            <strong>Effective candidates</strong> (<code>e<sup>H</sup></code>)
             translates entropy into the equivalent number of equally likely frontrunners;
             <code>bits = H / ln 2</code> and <code>dits = H / ln 10</code>.
           </p>
           <p>
-            <strong>Candidate &amp; bloc views:</strong> Colours group candidates by political family along
-            a left&nbsp;&rarr;&nbsp;right spectrum. Switch to <em>Blocs</em> to aggregate odds by family.
-            <em>Candidates shown</em> keeps the top N by latest share (or at the displayed date in Snapshot)
-            and folds the rest plus synthetic residual mass into the grey <em>Other</em> band.
+            <strong>Candidate &amp; bloc views:</strong> The Snapshot, Lines, and Stacked views keep all
+            candidates&mdash;including those below 0.15%&mdash;using the full residual rule: with
+            <code>S = &Sigma; p<sub>i</sub></code> over live markets, <code>S &lt; 1</code> adds a
+            synthetic <em>Other</em> atom of mass <code>1 &minus; S</code> and <code>S &ge; 1</code>
+            renormalizes by <code>S</code>. Colours group candidates by political family along a
+            left&nbsp;&rarr;&nbsp;right spectrum; switch to <em>Blocs</em> to aggregate odds by family.
+            <em>Candidates shown</em> keeps the top N by latest share (or at the displayed date in
+            Snapshot) and folds the rest plus synthetic residual mass into the grey <em>Other</em> band.
           </p>
         </div>
       </details>
