@@ -193,8 +193,8 @@ const state = {
   scale: "linear",
   topN: 10,
   snapIdx: null,
-  focus: null,      // focused candidate or bloc name
-  hoverIdx: null,   // currently scrubbed index into active series (DATA or CAND)
+  selected: new Set(), // multi-selected candidate or bloc names for comparison
+  hoverIdx: null,      // currently scrubbed index into active series (DATA or CAND)
 };
 
 let DATA = null;  // { dates:[Date], ts:[ms], nats:[], cand:[], sum:[] }
@@ -441,10 +441,16 @@ function updateKPIs() {
         `</span>` +
         `<span class="pct">${pct(item.v, 1)}</span>`;
       btn.addEventListener("click", () => {
-        state.group = "candidates";
-        state.focus = item.name;
-        syncGroupButtons();
-        switchTab("lines");
+        if (state.tab === "lines" && state.group === "candidates") {
+          if (state.selected.has(item.name)) state.selected.delete(item.name);
+          else state.selected.add(item.name);
+          render();
+        } else {
+          state.group = "candidates";
+          state.selected = new Set([item.name]);
+          syncGroupButtons();
+          switchTab("lines");
+        }
       });
       pills.appendChild(btn);
     }
@@ -773,6 +779,16 @@ function renderEntropyLegend() {
   )).join("");
 }
 
+function activeSelection(keys) {
+  const valid = new Set(keys);
+  valid.add(OTHER);
+  const sel = new Set();
+  for (const name of state.selected) {
+    if (valid.has(name)) sel.add(name);
+  }
+  return sel;
+}
+
 // ---- Candidate / Bloc Lines Chart -----------------------------------------
 function renderLines() {
   const { ctx, w, h } = setupCanvas();
@@ -781,9 +797,15 @@ function renderLines() {
   const startMs = CAND.ts[lo];
   const endMs = CAND.ts[hi];
   const { keys, map, other } = activeSeriesSet(lo, hi);
+  const sel = activeSelection(keys);
+  const hasSel = sel.size > 0;
 
-  // Determine y bounds
-  const bounds = [...keys.map((n) => robustRange(map[n], lo, hi)), robustRange(other, lo, hi)].filter(Boolean);
+  // Frame the y-axis on selected series when comparing specific candidates,
+  // otherwise on all visible series.
+  const rangeKeys = hasSel ? [...sel] : keys.concat([OTHER]);
+  const bounds = rangeKeys
+    .map((n) => robustRange(n === OTHER ? other : map[n], lo, hi))
+    .filter(Boolean);
   const maxVal = bounds.length ? Math.max(...bounds.map((b) => b[1])) : 1;
   const isLog = state.scale === "log";
   let yMin = 0, yMax = Math.min(1, maxVal * 1.1);
@@ -822,24 +844,36 @@ function renderLines() {
   }
   drawXAxis(ctx, pad, plotW, plotH, startMs, endMs, tc);
 
-  // Draw Other (dashed) first
-  const hasFocus = state.focus !== null && (keys.includes(state.focus) || state.focus === OTHER);
-  ctx.save();
-  ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = colorOf(OTHER, hasFocus && state.focus !== OTHER ? 0.18 : 0.85);
-  ctx.lineWidth = state.focus === OTHER ? 2.6 : 1.4;
-  drawFastLine(ctx, CAND.ts, other, lo, hi, startMs, endMs, pad.l, plotW, yFn);
-  ctx.restore();
+  // Draw Other (dashed) first unless selected (then draw on top)
+  const otherSelected = sel.has(OTHER);
+  if (!otherSelected) {
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = colorOf(OTHER, hasSel ? 0.14 : 0.85);
+    ctx.lineWidth = 1.4;
+    drawFastLine(ctx, CAND.ts, other, lo, hi, startMs, endMs, pad.l, plotW, yFn);
+    ctx.restore();
+  }
 
-  // Draw non-focused lines first, then focused line on top
-  const drawOrder = hasFocus ? keys.filter((k) => k !== state.focus).concat(keys.includes(state.focus) ? [state.focus] : []) : keys;
+  // Draw unselected lines dimmed behind, then selected lines crisp on top
+  const drawOrder = hasSel
+    ? keys.filter((k) => !sel.has(k)).concat(keys.filter((k) => sel.has(k)))
+    : keys;
   ctx.lineJoin = "round";
   for (const name of drawOrder) {
-    const focused = state.focus === name;
-    const alpha = hasFocus ? (focused ? 1 : 0.16) : 0.92;
+    const isSel = sel.has(name);
+    const alpha = hasSel ? (isSel ? 1 : 0.13) : 0.92;
     ctx.strokeStyle = colorOf(name, alpha);
-    ctx.lineWidth = focused ? 2.8 : 1.8;
+    ctx.lineWidth = isSel ? 2.6 : 1.8;
     drawFastLine(ctx, CAND.ts, map[name], lo, hi, startMs, endMs, pad.l, plotW, yFn);
+  }
+  if (otherSelected) {
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = colorOf(OTHER, 1);
+    ctx.lineWidth = 2.6;
+    drawFastLine(ctx, CAND.ts, other, lo, hi, startMs, endMs, pad.l, plotW, yFn);
+    ctx.restore();
   }
 
   // Hover crosshair
@@ -857,7 +891,9 @@ function renderLines() {
     ctx.stroke();
     ctx.restore();
 
-    const dotNames = hasFocus ? [state.focus] : keys.slice().sort((a, b) => (map[b][idx] || 0) - (map[a][idx] || 0)).slice(0, 4);
+    const dotNames = hasSel
+      ? [...sel]
+      : keys.slice().sort((a, b) => (map[b][idx] || 0) - (map[a][idx] || 0)).slice(0, 4);
     for (const name of dotNames) {
       const v = name === OTHER ? other[idx] : map[name][idx];
       if (v != null && (!isLog || v > 0)) drawDot(ctx, cx, yFn(v), colorOf(name), tc.surface, 4.5);
@@ -866,8 +902,8 @@ function renderLines() {
 
   chartGeom = { pad, plotW, plotH, startMs, endMs, lo, hi, ts: CAND.ts };
   const inspectIdx = idx !== null ? idx : hi;
-  updateCandidateReadout(inspectIdx, idx !== null, keys, map, other);
-  renderCandidateLegend(inspectIdx, keys, map, other);
+  updateCandidateReadout(inspectIdx, idx !== null, keys, map, other, sel);
+  renderCandidateLegend(inspectIdx, keys, map, other, sel);
 }
 
 // ---- Stacked Shares Chart -------------------------------------------------
@@ -893,7 +929,8 @@ function renderStacked() {
 
   const prevCum = new Float64Array(n); // starts at 0
   const curCum = new Float64Array(n);
-  const hasFocus = state.focus !== null && stackNames.includes(state.focus);
+  const sel = activeSelection(keys);
+  const hasSel = sel.size > 0;
 
   for (const name of stackNames) {
     const src = name === OTHER ? other : map[name];
@@ -902,8 +939,8 @@ function renderStacked() {
       curCum[k] = Math.min(1, prevCum[k] + v);
     }
 
-    const focused = state.focus === name;
-    const alpha = hasFocus ? (focused ? 0.96 : 0.24) : 0.88;
+    const isSel = sel.has(name);
+    const alpha = hasSel ? (isSel ? 0.96 : 0.22) : 0.88;
     ctx.beginPath();
     ctx.moveTo(xs[0], yFn(curCum[0]));
     for (let k = 1; k < n; k++) ctx.lineTo(xs[k], yFn(curCum[k]));
@@ -912,7 +949,7 @@ function renderStacked() {
     ctx.fillStyle = colorOf(name, alpha);
     ctx.fill();
 
-    if (focused) {
+    if (isSel) {
       ctx.strokeStyle = tc.text;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -959,23 +996,31 @@ function renderStacked() {
 
   chartGeom = { pad, plotW, plotH, startMs, endMs, lo, hi, ts: CAND.ts };
   const inspectIdx = idx !== null ? idx : hi;
-  updateCandidateReadout(inspectIdx, idx !== null, keys, map, other);
-  renderCandidateLegend(inspectIdx, keys, map, other);
+  updateCandidateReadout(inspectIdx, idx !== null, keys, map, other, sel);
+  renderCandidateLegend(inspectIdx, keys, map, other, sel);
 }
 
-function updateCandidateReadout(i, isScrubbing, keys, map, other) {
+function updateCandidateReadout(i, isScrubbing, keys, map, other, sel) {
   const d = CAND.dates[i];
   document.getElementById("readout-date").textContent = isScrubbing
     ? fullDateFmt.format(d)
     : "Latest \u00B7 " + shortDateFmt.format(d);
 
   const items = [];
-  if (state.focus && (keys.includes(state.focus) || state.focus === OTHER)) {
-    const v = state.focus === OTHER ? other[i] : map[state.focus][i];
-    items.push(
-      `<span class="readout-item"><span class="dot" style="background:${colorOf(state.focus)}"></span>` +
-      `${escapeHtml(state.focus)}: <strong>${pct(v, 1)}</strong></span>`
-    );
+  if (sel.size > 0) {
+    const shown = [...sel]
+      .map((n) => [n, (n === OTHER ? other[i] : map[n][i]) || 0])
+      .sort((a, b) => b[1] - a[1]);
+    const cap = window.innerWidth < 520 ? 3 : 5;
+    for (const [n, v] of shown.slice(0, cap)) {
+      items.push(
+        `<span class="readout-item"><span class="dot" style="background:${colorOf(n)}"></span>` +
+        `${escapeHtml(n)}: <strong>${pct(v, 1)}</strong></span>`
+      );
+    }
+    if (shown.length > cap) {
+      items.push(`<span class="readout-hint">+${shown.length - cap} more</span>`);
+    }
   } else {
     const top = keys
       .map((n) => [n, map[n][i] || 0])
@@ -988,33 +1033,35 @@ function updateCandidateReadout(i, isScrubbing, keys, map, other) {
       );
     }
   }
-  if (!isScrubbing) {
-    items.push(`<span class="readout-hint">Tap below to highlight</span>`);
+  if (!isScrubbing && sel.size === 0) {
+    items.push(`<span class="readout-hint">Tap below to compare</span>`);
   }
   document.getElementById("readout-values").innerHTML = items.join("");
 }
 
-function renderCandidateLegend(i, keys, map, other) {
+function renderCandidateLegend(i, keys, map, other, sel) {
   const section = document.getElementById("legend-section");
   section.hidden = false;
+  const hasSel = sel.size > 0;
   document.getElementById("legend-title").textContent =
     state.group === "blocs"
-      ? "Political blocs (left \u2192 right) \u00B7 tap to highlight"
-      : `Top ${keys.length} candidates (left \u2192 right) \u00B7 tap to highlight`;
+      ? "Political blocs (left \u2192 right) \u00B7 tap one or more to compare"
+      : `Top ${keys.length} candidates (left \u2192 right) \u00B7 tap one or more to compare`;
 
   const clearBtn = document.getElementById("clear-focus");
-  const validFocus = state.focus && (keys.includes(state.focus) || state.focus === OTHER);
-  clearBtn.hidden = !validFocus;
+  clearBtn.hidden = !hasSel;
+  clearBtn.textContent = hasSel ? `Clear (${sel.size})` : "Clear";
 
   const list = keys.concat([OTHER]);
   const grid = document.getElementById("legend-grid");
   grid.innerHTML = "";
   for (const name of list) {
     const v = name === OTHER ? other[i] : map[name][i];
+    const isSel = sel.has(name);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "legend-chip" +
-      (validFocus ? (state.focus === name ? " active" : " dimmed") : "");
+    btn.setAttribute("aria-pressed", String(isSel));
+    btn.className = "legend-chip" + (hasSel ? (isSel ? " active" : " dimmed") : "");
     btn.innerHTML =
       `<span class="legend-chip-left">` +
         `<span class="dot" style="background:${colorOf(name)}"></span>` +
@@ -1022,7 +1069,8 @@ function renderCandidateLegend(i, keys, map, other) {
       `</span>` +
       `<span class="val">${pct(v, 1)}</span>`;
     btn.addEventListener("click", () => {
-      state.focus = state.focus === name ? null : name;
+      if (state.selected.has(name)) state.selected.delete(name);
+      else state.selected.add(name);
       render();
     });
     grid.appendChild(btn);
@@ -1309,7 +1357,7 @@ function wire() {
   document.querySelectorAll("#group-switch button").forEach((b) => {
     b.addEventListener("click", () => {
       state.group = b.dataset.group;
-      state.focus = null;
+      state.selected.clear();
       syncGroupButtons();
       showTabControls();
       render();
@@ -1359,9 +1407,9 @@ function wire() {
   });
   document.getElementById("play").addEventListener("click", togglePlay);
 
-  // Clear highlight
+  // Clear selection
   document.getElementById("clear-focus").addEventListener("click", () => {
-    state.focus = null;
+    state.selected.clear();
     render();
   });
 
