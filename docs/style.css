@@ -144,17 +144,8 @@ main {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
-  margin: 0 0 6px;
-}
-
-.subtitle {
   margin: 0;
-  color: var(--muted);
-  font-size: 0.95rem;
-  line-height: 1.45;
-  max-width: 66ch;
 }
-.subtitle strong { color: var(--text); font-weight: 600; }
 
 .icon-btn {
   appearance: none;
@@ -942,8 +933,7 @@ input[type="range"]::-moz-range-thumb {
   .desktop-only { display: none !important; }
 
   .site-header { margin-bottom: 10px; }
-  .site-header h1 { font-size: 1.45rem; margin-bottom: 3px; }
-  .subtitle { font-size: 0.82rem; }
+  .site-header h1 { font-size: 1.45rem; margin-bottom: 0; }
 
   .kpi-strip {
     grid-template-columns: 1fr;
