@@ -2,101 +2,284 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Presidential Entropy — Polymarket 2027 French election</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Presidential Entropy — 2027 French Election</title>
   <meta name="description"
         content="Live Shannon entropy of Polymarket's probability distribution over candidates for the 2027 French presidential election." />
-  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpolyline points='5,19 10,19 13,9 18,23 22,14 27,14' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      var saved = localStorage.getItem("pe-theme");
+      var theme = saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="tricolor" aria-hidden="true"><span></span><span></span><span></span></div>
+
   <main>
-    <header>
-      <h1>Presidential&nbsp;Entropy</h1>
+    <header class="site-header">
+      <div class="header-top">
+        <div class="eyebrow">
+          <span>France 2027</span>
+          <span class="sep">&middot;</span>
+          <a href="https://polymarket.com/event/next-french-presidential-election" target="_blank" rel="noopener">Polymarket</a>
+          <span class="freshness" id="freshness" title="Timestamp of the latest market observation">
+            <span class="dot" id="freshness-dot"></span>
+            <span id="freshness-text">Loading&hellip;</span>
+          </span>
+        </div>
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle light/dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <h1>Presidential Entropy</h1>
       <p class="subtitle">
-        Shannon entropy of Polymarket's distribution over candidates for the
-        <strong>2027 French presidential election</strong> — how undecided the race is, over time.
+        How undecided the <strong>2027 French presidential race</strong> is, tracked hourly from prediction-market odds.
       </p>
     </header>
 
-    <div class="segmented tabs" id="tab-switch" role="tablist" aria-label="View">
-      <button data-tab="entropy" class="active">Entropy</button>
-      <button data-tab="lines">Candidate&nbsp;lines</button>
-      <button data-tab="stacked">Stacked&nbsp;shares</button>
-      <button data-tab="snapshot">Snapshot</button>
-    </div>
+    <!-- Above-the-fold KPI strip -->
+    <section class="kpi-strip" aria-label="Current race summary">
+      <div class="kpi-card kpi-entropy">
+        <div class="kpi-label" id="kpi-metric-label">Effective candidates (e<sup>H</sup>)</div>
+        <div class="kpi-value-row">
+          <span class="kpi-value" id="kpi-metric-value">&mdash;</span>
+          <span class="kpi-delta" id="kpi-metric-delta"></span>
+        </div>
+        <div class="kpi-sub" id="kpi-metric-sub">Loading series&hellip;</div>
+      </div>
 
-    <div class="toolbar">
-      <div class="control-group" data-tabs="entropy">
-        <span class="control-label">Units</span>
-        <div class="segmented" id="mode-switch" role="group" aria-label="Entropy units">
-          <button data-mode="neff" class="active">effective&nbsp;candidates</button>
-          <button data-mode="bits">bits</button>
-          <button data-mode="nats">nats</button>
-          <button data-mode="dits">dits</button>
+      <div class="kpi-card kpi-leaders">
+        <div class="kpi-label">Leading candidates <span class="kpi-hint">tap to inspect</span></div>
+        <div class="leader-pills" id="leader-pills">
+          <span class="skeleton-pill"></span>
+          <span class="skeleton-pill"></span>
+          <span class="skeleton-pill"></span>
         </div>
       </div>
-      <div class="control-group" data-tabs="entropy lines stacked snapshot">
-        <span class="control-label">Range</span>
-        <div class="segmented" id="range-switch" role="group" aria-label="Time range">
-          <button data-range="week">week</button>
-          <button data-range="1m">1M</button>
-          <button data-range="3m" class="active">3M</button>
-          <button data-range="1y">1Y</button>
-          <button data-range="all">all</button>
-        </div>
-      </div>
-      <div class="control-group" data-tabs="entropy">
-        <span class="control-label">Overlay</span>
-        <label class="check"><input type="checkbox" id="toggle-candidates" /> <span class="swatch cand"></span> Number of candidates</label>
-        <label class="check"><input type="checkbox" id="toggle-sum" /> <span class="swatch sum"></span> Sum of probabilities</label>
+    </section>
+
+    <!-- Primary navigation: top segmented bar on desktop, sticky bottom tab bar on mobile -->
+    <nav class="tab-nav" id="tab-switch" role="tablist" aria-label="Views">
+      <button type="button" role="tab" data-tab="entropy" aria-selected="true" class="active">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+        <span>Entropy</span>
+      </button>
+      <button type="button" role="tab" data-tab="lines" aria-selected="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 17l6-6 4 4 8-8"></path>
+          <path d="M3 12l5 3 5-7 8 4"></path>
+        </svg>
+        <span>Lines</span>
+      </button>
+      <button type="button" role="tab" data-tab="stacked" aria-selected="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="3 18 8 11 14 14 21 6 21 18 3 18"></polygon>
+          <polyline points="3 13 8 7 14 10 21 3"></polyline>
+        </svg>
+        <span>Stacked</span>
+      </button>
+      <button type="button" role="tab" data-tab="snapshot" aria-selected="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"></line>
+          <line x1="4" y1="12" x2="15" y2="12"></line>
+          <line x1="4" y1="18" x2="10" y2="18"></line>
+        </svg>
+        <span>Snapshot</span>
+      </button>
+    </nav>
+
+    <!-- Compact always-visible control strip -->
+    <div class="control-bar">
+      <div class="segmented" id="range-switch" role="group" aria-label="Time range">
+        <button type="button" data-range="week">7D</button>
+        <button type="button" data-range="1m">1M</button>
+        <button type="button" data-range="3m" class="active">3M</button>
+        <button type="button" data-range="1y">1Y</button>
+        <button type="button" data-range="all">All</button>
       </div>
 
-      <div class="control-group" data-tabs="lines stacked snapshot">
-        <span class="control-label">Candidates shown — <span id="topn-value">10</span></span>
-        <input type="range" id="topn" min="3" max="36" step="1" value="10" aria-label="Number of candidates shown" />
-      </div>
-
-      <div class="control-group" data-tabs="lines snapshot">
-        <span class="control-label">Scale</span>
-        <div class="segmented" id="scale-switch" role="group" aria-label="Probability scale">
-          <button data-scale="linear" class="active">linear</button>
-          <button data-scale="log">log</button>
+      <div class="control-bar-right">
+        <!-- Quick grouping toggle on candidate views -->
+        <div class="segmented compact" id="group-switch" role="group" aria-label="Group by" data-tabs="lines stacked snapshot">
+          <button type="button" data-group="candidates" class="active">Candidates</button>
+          <button type="button" data-group="blocs">Blocs</button>
         </div>
+
+        <!-- Inline desktop-only quick unit switcher on Entropy -->
+        <div class="segmented compact desktop-only" id="mode-switch-inline" role="group" aria-label="Entropy units" data-tabs="entropy">
+          <button type="button" data-mode="neff" class="active">e<sup>H</sup></button>
+          <button type="button" data-mode="bits">bits</button>
+          <button type="button" data-mode="nats">nats</button>
+          <button type="button" data-mode="dits">dits</button>
+        </div>
+
+        <!-- Inline desktop-only scale switcher on Lines & Snapshot -->
+        <div class="segmented compact desktop-only" id="scale-switch-inline" role="group" aria-label="Probability scale" data-tabs="lines snapshot">
+          <button type="button" data-scale="linear" class="active">Linear</button>
+          <button type="button" data-scale="log">Log</button>
+        </div>
+
+        <!-- Options button (opens bottom sheet on mobile, clean popover on desktop) -->
+        <button type="button" class="options-btn" id="options-open" aria-haspopup="dialog" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line>
+            <line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+          </svg>
+          <span>Options</span>
+          <span class="options-badge" id="options-badge" hidden>0</span>
+        </button>
       </div>
     </div>
 
-    <div class="timebar" data-tabs="snapshot">
-      <button id="play" class="play" aria-label="Play">▶</button>
-      <input type="range" id="snap" min="0" max="0" step="1" value="0" aria-label="Date" />
-      <span id="snap-date" class="snap-date"></span>
-    </div>
+    <!-- Main Chart Surface -->
+    <section class="chart-card" aria-label="Chart">
+      <!-- Fixed readout bar (never occluded by finger on touch) -->
+      <div class="readout-bar" id="readout-bar" data-tabs="entropy lines stacked">
+        <div class="readout-date" id="readout-date">Latest</div>
+        <div class="readout-values" id="readout-values">
+          <span class="readout-hint">Hover or drag across chart to inspect</span>
+        </div>
+      </div>
 
-    <div id="chart"></div>
+      <!-- Canvas chart for Entropy, Lines, Stacked -->
+      <div class="canvas-wrap" id="canvas-wrap" data-tabs="entropy lines stacked">
+        <canvas id="chart-canvas" aria-label="Time series chart"></canvas>
+      </div>
 
-    <footer>
-      <p>
-        <strong>Method:</strong> each candidate's probability is its Polymarket "Yes" price; the
-        named candidates' prices are renormalized when they sum above 1, and a synthetic
-        <em>"Other"</em> mass <code>1&nbsp;&minus;&nbsp;&Sigma;p</code> is added when they sum below&nbsp;1.
-        Entropy is computed over that distribution. The four units are transforms of one another
-        (<code>bits&nbsp;=&nbsp;nats&thinsp;/&thinsp;ln2</code>, <code>effective&nbsp;candidates&nbsp;=&nbsp;e^nats</code>).
-      </p>
-      <p>
-        <strong>Candidate views:</strong> the same distribution, per candidate. Colours group
-        candidates by political family and the stacked bands run left&nbsp;&rarr;&nbsp;right along the
-        political spectrum. <em>Candidates shown</em> keeps the N highest-probability candidates —
-        as of the latest data point in the two time-series views, and as of the displayed instant
-        in the snapshot, whose ranking therefore changes as the slider moves. Everyone else, plus
-        the synthetic <em>"Other"</em> mass, is folded into the grey band, so the shares still sum
-        to&nbsp;1.
-      </p>
-      <p class="meta">
+      <!-- Native HTML/CSS Snapshot bar-chart race -->
+      <div class="snapshot-wrap" id="snapshot-wrap" data-tabs="snapshot">
+        <div class="timebar">
+          <button type="button" id="play" class="play-btn" aria-label="Play animation" title="Play / pause">
+            <span id="play-icon">&#9654;</span>
+          </button>
+          <input type="range" id="snap" min="0" max="0" step="1" value="0" aria-label="Snapshot date" />
+          <span id="snap-date" class="snap-date"></span>
+        </div>
+        <div class="snapshot-meta" id="snapshot-meta"></div>
+        <div class="snapshot-list" id="snapshot-list" role="list"></div>
+      </div>
+
+      <!-- Interactive Legend / Candidate Selector (Lines, Stacked, or Entropy overlays) -->
+      <div class="legend-section" id="legend-section" hidden>
+        <div class="legend-header">
+          <span class="legend-title" id="legend-title">Candidates</span>
+          <button type="button" class="link-btn" id="clear-focus" hidden>Clear highlight</button>
+        </div>
+        <div class="legend-grid" id="legend-grid"></div>
+      </div>
+    </section>
+
+    <!-- Collapsible editorial footer -->
+    <footer class="site-footer">
+      <details class="methodology">
+        <summary>Methodology &amp; data notes</summary>
+        <div class="methodology-body">
+          <p>
+            <strong>Probability model:</strong> Each candidate's implied probability is taken from their
+            Polymarket "Yes" token price. At each timestamp, with <code>S = &Sigma; p<sub>i</sub></code>
+            over live candidate markets: when <code>S &lt; 1</code>, a synthetic <em>"Other"</em> atom of
+            mass <code>1 &minus; S</code> is added; when <code>S &ge; 1</code>, probabilities are
+            renormalized by <code>S</code> to remove bid/ask over-round.
+          </p>
+          <p>
+            <strong>Entropy units:</strong> Shannon entropy <code>H = &minus;&Sigma; p<sub>i</sub> ln p<sub>i</sub></code>
+            (nats) measures race uncertainty. <strong>Effective candidates</strong> (<code>e<sup>H</sup></code>)
+            translates entropy into the equivalent number of equally likely frontrunners;
+            <code>bits = H / ln 2</code> and <code>dits = H / ln 10</code>.
+          </p>
+          <p>
+            <strong>Candidate &amp; bloc views:</strong> Colours group candidates by political family along
+            a left&nbsp;&rarr;&nbsp;right spectrum. Switch to <em>Blocs</em> to aggregate odds by family.
+            <em>Candidates shown</em> keeps the top N by latest share (or at the displayed date in Snapshot)
+            and folds the rest plus synthetic residual mass into the grey <em>Other</em> band.
+          </p>
+        </div>
+      </details>
+
+      <p class="footer-meta">
         Source: <a href="https://polymarket.com/event/next-french-presidential-election" target="_blank" rel="noopener">Polymarket</a>
-        &middot; updated hourly &middot; <span id="generated"></span>
+        &middot; updated hourly via GitHub Actions
+        &middot; <a href="https://github.com/decarpentierg/presidential-entropy" target="_blank" rel="noopener">GitHub</a>
       </p>
     </footer>
   </main>
+
+  <!-- Options Bottom Sheet (mobile) / Modal Popover (desktop) -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <aside class="options-sheet" id="options-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 id="sheet-title">Chart options</h2>
+      <button type="button" class="icon-btn" id="options-close" aria-label="Close options">&times;</button>
+    </div>
+
+    <div class="sheet-body">
+      <div class="sheet-group" data-tabs="entropy">
+        <div class="sheet-label">Entropy units</div>
+        <div class="segmented full" id="mode-switch" role="group" aria-label="Entropy units">
+          <button type="button" data-mode="neff" class="active">e<sup>H</sup> (eff. N)</button>
+          <button type="button" data-mode="bits">bits</button>
+          <button type="button" data-mode="nats">nats</button>
+          <button type="button" data-mode="dits">dits</button>
+        </div>
+      </div>
+
+      <div class="sheet-group" data-tabs="entropy">
+        <div class="sheet-label">Overlays</div>
+        <label class="toggle-row">
+          <span class="toggle-info">
+            <span class="swatch cand"></span>
+            <span>Number of live candidate markets</span>
+          </span>
+          <input type="checkbox" id="toggle-candidates" />
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-info">
+            <span class="swatch sum"></span>
+            <span>Raw sum of probabilities (&Sigma;p)</span>
+          </span>
+          <input type="checkbox" id="toggle-sum" />
+        </label>
+      </div>
+
+      <div class="sheet-group" data-tabs="lines snapshot">
+        <div class="sheet-label">Probability scale</div>
+        <div class="segmented full" id="scale-switch" role="group" aria-label="Probability scale">
+          <button type="button" data-scale="linear" class="active">Linear</button>
+          <button type="button" data-scale="log">Logarithmic</button>
+        </div>
+      </div>
+
+      <div class="sheet-group" data-tabs="lines stacked snapshot" id="topn-group">
+        <div class="sheet-label-row">
+          <span class="sheet-label">Candidates shown</span>
+          <span class="sheet-value" id="topn-value">10</span>
+        </div>
+        <input type="range" id="topn" min="3" max="36" step="1" value="10" aria-label="Number of candidates shown" />
+        <p class="sheet-note">Applies when grouped by individual candidates. Remaining candidates fold into Other.</p>
+      </div>
+    </div>
+  </aside>
 
   <script src="app.js"></script>
 </body>

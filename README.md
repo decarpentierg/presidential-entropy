@@ -50,8 +50,8 @@ true diversity.
   `docs/data/candidates.json`, and commits any changes.
   The merge preserves fine-grained hourly points permanently, even after they age out of
   Polymarket's hourly window.
-- `docs/` is a static site (Plotly.js) served by **GitHub Pages**; the browser loads only the
-  small derived JSON (no direct Polymarket calls).
+- `docs/` is a static, zero-dependency site (HTML/CSS/Canvas) served by **GitHub Pages**;
+  the browser loads only the small derived JSON (no direct Polymarket calls).
 
 ## Local development
 
