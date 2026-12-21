@@ -921,16 +921,19 @@ function renderStacked() {
   const plotH = h - pad.t - pad.b;
   const yFn = (v) => pad.t + plotH - v * plotH;
 
-  // Stack series bottom-to-top: keys (left->right on spectrum) + Other on top
-  const stackNames = keys.concat([OTHER]);
+  // Stack series bottom-to-top: keys (left->right on spectrum) + Other on top.
+  // When one or more series are selected, stack ONLY those from 0% at the
+  // bottom so their cumulative share reads directly off the 0–100% axis.
+  const allStack = keys.concat([OTHER]);
+  const sel = activeSelection(keys);
+  const hasSel = sel.size > 0;
+  const stackNames = hasSel ? allStack.filter((name) => sel.has(name)) : allStack;
   const n = hi - lo + 1;
   const xs = new Float64Array(n);
   for (let k = 0; k < n; k++) xs[k] = pad.l + ((CAND.ts[lo + k] - startMs) / span) * plotW;
 
   const prevCum = new Float64Array(n); // starts at 0
   const curCum = new Float64Array(n);
-  const sel = activeSelection(keys);
-  const hasSel = sel.size > 0;
 
   for (const name of stackNames) {
     const src = name === OTHER ? other : map[name];
@@ -939,26 +942,25 @@ function renderStacked() {
       curCum[k] = Math.min(1, prevCum[k] + v);
     }
 
-    const isSel = sel.has(name);
-    const alpha = hasSel ? (isSel ? 0.96 : 0.22) : 0.88;
     ctx.beginPath();
     ctx.moveTo(xs[0], yFn(curCum[0]));
     for (let k = 1; k < n; k++) ctx.lineTo(xs[k], yFn(curCum[k]));
     for (let k = n - 1; k >= 0; k--) ctx.lineTo(xs[k], yFn(prevCum[k]));
     ctx.closePath();
-    ctx.fillStyle = colorOf(name, alpha);
+    ctx.fillStyle = colorOf(name, hasSel ? 0.92 : 0.88);
     ctx.fill();
 
-    if (isSel) {
-      ctx.strokeStyle = tc.text;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(xs[0], yFn(curCum[0]));
-      for (let k = 1; k < n; k++) ctx.lineTo(xs[k], yFn(curCum[k]));
-      ctx.stroke();
-    }
-
     prevCum.set(curCum);
+  }
+
+  // Crisp top edge on the cumulative stack when comparing a subset
+  if (hasSel && stackNames.length > 0) {
+    ctx.strokeStyle = tc.text;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(xs[0], yFn(prevCum[0]));
+    for (let k = 1; k < n; k++) ctx.lineTo(xs[k], yFn(prevCum[k]));
+    ctx.stroke();
   }
 
   // Subtle Y ticks + X axis on top
@@ -1011,6 +1013,10 @@ function updateCandidateReadout(i, isScrubbing, keys, map, other, sel) {
     const shown = [...sel]
       .map((n) => [n, (n === OTHER ? other[i] : map[n][i]) || 0])
       .sort((a, b) => b[1] - a[1]);
+    if (state.tab === "stacked" && shown.length >= 2) {
+      const total = shown.reduce((s, [, v]) => s + v, 0);
+      items.push(`<span class="readout-item">Total: <strong>${pct(total, 1)}</strong></span>`);
+    }
     const cap = window.innerWidth < 520 ? 3 : 5;
     for (const [n, v] of shown.slice(0, cap)) {
       items.push(
