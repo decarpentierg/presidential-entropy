@@ -192,7 +192,7 @@ const state = {
   showSum: false,
   scale: "linear",
   topN: 10,
-  snapIdx: null,
+  snapMs: null,        // timestamp (ms) in Snapshot view, null = latest in range
   selected: new Set(), // multi-selected candidate or bloc names for comparison
   hoverIdx: null,      // currently scrubbed index into active series (DATA or CAND)
 };
@@ -1107,12 +1107,16 @@ function snapshotWindowMax(lo, hi) {
 function renderSnapshot() {
   document.getElementById("legend-section").hidden = true;
   const [lo, hi] = candWindow();
-  const i = state.snapIdx === null ? hi : Math.min(Math.max(state.snapIdx, lo), hi);
+  const startMs = CAND.ts[lo];
+  const endMs = CAND.ts[hi];
+  const span = endMs - startMs || 1;
+  const curMs = state.snapMs === null ? endMs : Math.min(Math.max(state.snapMs, startMs), endMs);
+  const i = nearestIndex(CAND.ts, lo, hi, curMs);
 
   const slider = document.getElementById("snap");
-  slider.min = lo;
-  slider.max = hi;
-  slider.value = i;
+  slider.min = "0";
+  slider.max = "1000";
+  slider.value = String(Math.round(((curMs - startMs) / span) * 1000));
   document.getElementById("snap-date").textContent = snapDateFmt.format(CAND.dates[i]);
 
   // Show entropy at this exact snapshot timestamp
@@ -1320,9 +1324,11 @@ function togglePlay() {
   icon.innerHTML = "&#10074;&#10074;";
   playTimer = setInterval(() => {
     const [lo, hi] = candWindow();
-    const cur = state.snapIdx === null ? hi : state.snapIdx;
-    const step = Math.max(1, Math.round((hi - lo) / 110));
-    state.snapIdx = cur >= hi ? lo : Math.min(hi, cur + step);
+    const startMs = CAND.ts[lo];
+    const endMs = CAND.ts[hi];
+    const curMs = state.snapMs === null ? endMs : state.snapMs;
+    const stepMs = (endMs - startMs) / 120;
+    state.snapMs = curMs >= endMs - 1 ? startMs : Math.min(endMs, curMs + stepMs);
     render();
   }, 75);
 }
@@ -1353,7 +1359,7 @@ function wire() {
       document.querySelectorAll("#range-switch button").forEach((x) => x.classList.remove("active"));
       b.classList.add("active");
       state.range = b.dataset.range;
-      state.snapIdx = null;
+      state.snapMs = null;
       state.hoverIdx = null;
       render();
     });
@@ -1405,10 +1411,13 @@ function wire() {
     render();
   });
 
-  // Snapshot slider & play
+  // Snapshot slider & play (linear in calendar time)
   document.getElementById("snap").addEventListener("input", (e) => {
     stopPlay();
-    state.snapIdx = Number(e.target.value);
+    const [lo, hi] = candWindow();
+    const startMs = CAND.ts[lo];
+    const endMs = CAND.ts[hi];
+    state.snapMs = startMs + (Number(e.target.value) / 1000) * (endMs - startMs);
     render();
   });
   document.getElementById("play").addEventListener("click", togglePlay);
