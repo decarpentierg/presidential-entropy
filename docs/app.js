@@ -826,6 +826,8 @@ function renderLines() {
 
   // Grid & Y ticks
   const ticks = isLog ? logTicks(yMin, yMax) : niceTicks(yMin, yMax, w < 500 ? 5 : 6);
+  const tickStepPct = ticks.length >= 2 ? Math.abs(ticks[1] - ticks[0]) * 100 : yMax * 100;
+  const pctDigits = tickStepPct < 0.1 ? 2 : tickStepPct < 1 ? 1 : 0;
   ctx.font = "500 11px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
   ctx.textBaseline = "middle";
   for (const t of ticks) {
@@ -839,42 +841,40 @@ function renderLines() {
 
     ctx.fillStyle = tc.muted;
     ctx.textAlign = "right";
-    const lbl = t === 0 || t * 100 >= 1 ? Math.round(t * 100) + "%" : (t * 100).toFixed(1) + "%";
+    let lbl;
+    if (t === 0) lbl = "0%";
+    else if (isLog) lbl = t * 100 >= 1 ? Math.round(t * 100) + "%" : (t * 100).toFixed(t * 100 < 0.1 ? 2 : 1) + "%";
+    else lbl = (t * 100).toFixed(pctDigits) + "%";
     ctx.fillText(lbl, pad.l - 7, y);
   }
   drawXAxis(ctx, pad, plotW, plotH, startMs, endMs, tc);
 
-  // Draw Other (dashed) first unless selected (then draw on top)
-  const otherSelected = sel.has(OTHER);
-  if (!otherSelected) {
+  // Clip lines strictly to the plot box so out-of-range spikes never bleed past axes.
+  // When one or more candidates/blocs are selected, draw ONLY the selected ones
+  // so unselected series cannot create vertical clutter when the y-axis zooms in.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad.l, pad.t, plotW, plotH);
+  ctx.clip();
+
+  const drawOther = !hasSel || sel.has(OTHER);
+  if (drawOther) {
     ctx.save();
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = colorOf(OTHER, hasSel ? 0.14 : 0.85);
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = colorOf(OTHER, hasSel ? 1 : 0.85);
+    ctx.lineWidth = hasSel ? 2.4 : 1.4;
     drawFastLine(ctx, CAND.ts, other, lo, hi, startMs, endMs, pad.l, plotW, yFn);
     ctx.restore();
   }
 
-  // Draw unselected lines dimmed behind, then selected lines crisp on top
-  const drawOrder = hasSel
-    ? keys.filter((k) => !sel.has(k)).concat(keys.filter((k) => sel.has(k)))
-    : keys;
+  const drawKeys = hasSel ? keys.filter((k) => sel.has(k)) : keys;
   ctx.lineJoin = "round";
-  for (const name of drawOrder) {
-    const isSel = sel.has(name);
-    const alpha = hasSel ? (isSel ? 1 : 0.13) : 0.92;
-    ctx.strokeStyle = colorOf(name, alpha);
-    ctx.lineWidth = isSel ? 2.6 : 1.8;
+  for (const name of drawKeys) {
+    ctx.strokeStyle = colorOf(name, hasSel ? 1 : 0.92);
+    ctx.lineWidth = hasSel ? 2.5 : 1.8;
     drawFastLine(ctx, CAND.ts, map[name], lo, hi, startMs, endMs, pad.l, plotW, yFn);
   }
-  if (otherSelected) {
-    ctx.save();
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = colorOf(OTHER, 1);
-    ctx.lineWidth = 2.6;
-    drawFastLine(ctx, CAND.ts, other, lo, hi, startMs, endMs, pad.l, plotW, yFn);
-    ctx.restore();
-  }
+  ctx.restore();
 
   // Hover crosshair
   const span = endMs - startMs || 1;
