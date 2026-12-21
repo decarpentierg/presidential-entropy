@@ -2,8 +2,8 @@
 
 Two public, no-auth APIs are used:
 
-* Gamma  (``gamma-api.polymarket.com``) — event/market discovery + current prices.
-* CLOB   (``clob.polymarket.com``)      — historical price time series per token.
+* Gamma    (``gamma-api.polymarket.com``) — event/market discovery + current prices.
+* Data API (``data-api.polymarket.com``)  — historical price time series per token (v2).
 
 The election is modelled by Polymarket as one *event* containing many binary
 *markets* (one per candidate, "Will X win the 2027 French presidential
@@ -14,19 +14,21 @@ whose price is the implied probability that the candidate wins.
 from __future__ import annotations
 
 import json
+import sys
 import time
 from dataclasses import dataclass
 
 import requests
 
 GAMMA = "https://gamma-api.polymarket.com"
-CLOB = "https://clob.polymarket.com"
+DATA_API = "https://data-api.polymarket.com"
 
 EVENT_SLUG = "next-french-presidential-election"
 
-# Polite pause between CLOB history calls (rate limit is ~1000/10s; we are far
-# below it, but stay courteous).
+# Polite pause between Data API history calls (rate limit is generous; we stay
+# courteous).
 _HISTORY_PAUSE_S = 0.1
+_RETRYABLE_STATUSES = {408, 429, 500, 502, 503, 504}
 
 
 @dataclass(frozen=True)
@@ -35,16 +37,23 @@ class Candidate:
 
     name: str          # human-readable candidate name (e.g. "Jordan Bardella")
     market_id: str     # Gamma market id
-    yes_token_id: str  # CLOB token id for the "Yes" outcome
+    yes_token_id: str  # CLOB/CTF token id for the "Yes" outcome
     yes_price: float | None  # current Yes price from Gamma (implied probability)
 
 
 def _get(url: str, params: dict | None = None, *, retries: int = 4) -> object:
-    """GET with simple exponential backoff on transient failures."""
+    """GET with exponential backoff on transient failures only.
+
+    Non-retryable 4xx responses (e.g. 400, 404, 410 Gone) fail immediately so
+    API migrations or retired endpoints surface loudly instead of burning CI time.
+    """
     last_exc: Exception | None = None
     for attempt in range(retries):
         try:
             resp = requests.get(url, params=params, timeout=30)
+            if 400 <= resp.status_code < 500 and resp.status_code not in _RETRYABLE_STATUSES:
+                snippet = resp.text[:300].strip()
+                raise RuntimeError(f"GET {url} returned HTTP {resp.status_code}: {snippet}")
             resp.raise_for_status()
             return resp.json()
         except requests.RequestException as exc:  # noqa: PERF203 - retry loop
@@ -120,21 +129,35 @@ def _candidate_name(market: dict) -> str:
 def prices_history(
     token_id: str, *, interval: str = "max", fidelity: int = 60
 ) -> list[tuple[int, float]]:
-    """Fetch the historical price series for a token.
+    """Fetch the historical price series for a token via Data API v2.
 
     Returns a list of ``(unix_seconds, price)`` sorted by time. ``fidelity`` is
-    the bucket size in minutes (60 = hourly, 1440 = daily); ``interval=max``
-    fetches the full available range (back to market creation).
+    the bucket size in minutes (60 = hourly, 1440 = daily), translated to
+    ``bucket_seconds`` for ``/v2/prices-history``; ``interval=max`` fetches the
+    full available range (back to market creation). Follows cursor pagination if
+    the response spans multiple pages.
     """
-    data = _get(
-        f"{CLOB}/prices-history",
-        params={"market": token_id, "interval": interval, "fidelity": fidelity},
-    )
-    history = data.get("history", []) if isinstance(data, dict) else []
-    series = [(int(pt["t"]), float(pt["p"])) for pt in history]
-    series.sort(key=lambda tp: tp[0])
-    time.sleep(_HISTORY_PAUSE_S)
-    return series
+    params: dict[str, object] = {
+        "token_id": token_id,
+        "interval": interval,
+        "bucket_seconds": fidelity * 60,
+    }
+    by_t: dict[int, float] = {}
+    cursor: str | None = None
+    while True:
+        page_params = {**params, "cursor": cursor} if cursor else params
+        payload = _get(f"{DATA_API}/v2/prices-history", params=page_params)
+        time.sleep(_HISTORY_PAUSE_S)
+        if not isinstance(payload, dict):
+            break
+        for pt in payload.get("data", []):
+            by_t[int(pt["timestamp"])] = float(pt["price"])
+        pagination = payload.get("pagination") or {}
+        next_cursor = pagination.get("next_cursor") if pagination.get("has_more") else None
+        if not next_cursor or next_cursor == cursor:
+            break
+        cursor = str(next_cursor)
+    return sorted(by_t.items())
 
 
 def merged_history(
@@ -160,15 +183,24 @@ def fetch_all_histories(
 ) -> dict[str, list[tuple[int, float]]]:
     """Fetch the merged Yes-token price history for every candidate.
 
-    Keyed by candidate name. Candidates whose history fetch fails or is empty
-    are omitted.
+    Keyed by candidate name. Individual candidate failures are logged and
+    skipped, but if every candidate fails (e.g. a broken or retired endpoint),
+    raises ``RuntimeError`` so CI fails loudly instead of publishing stale data.
     """
     out: dict[str, list[tuple[int, float]]] = {}
+    errors: list[tuple[str, str]] = []
     for cand in candidates:
         try:
             series = merged_history(cand.yes_token_id, fidelities=fidelities)
-        except RuntimeError:
+        except RuntimeError as exc:
+            errors.append((cand.name, str(exc)))
+            print(f"  warning: failed to fetch {cand.name}: {exc}", file=sys.stderr)
             continue
         if series:
             out[cand.name] = series
+    if candidates and not out:
+        sample = errors[0][1] if errors else "all responses were empty"
+        raise RuntimeError(
+            f"Fetched 0/{len(candidates)} candidate histories ({len(errors)} errors; first: {sample})"
+        )
     return out

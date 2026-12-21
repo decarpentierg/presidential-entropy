@@ -28,9 +28,9 @@ hand-curated list (`SPECTRUM` in `docs/app.js`), edit it there.
 **Data.** Two public, no-auth Polymarket APIs:
 - *Gamma* (`gamma-api.polymarket.com`) — enumerate the event's live candidate markets
   (`slug=next-french-presidential-election`) and their "Yes" token ids.
-- *CLOB* (`clob.polymarket.com/prices-history`) — per-token price history. We fetch both
-  daily (`fidelity=1440`, full history back to ~Nov 2025) and hourly (`fidelity=60`, recent
-  ~30 days) and merge them.
+- *Data API v2* (`data-api.polymarket.com/v2/prices-history`) — per-token price history. We fetch
+  both daily (`bucket_seconds=86400`, full history back to ~Nov 2025) and hourly
+  (`bucket_seconds=3600`, recent ~30 days) and merge them.
 
 **Probability model.** Each candidate's probability is its "Yes" price. At each timestamp,
 with `S = Σ pᵢ` over candidates that exist then:

@@ -54,7 +54,7 @@ def _merge(
 ) -> dict[str, list[tuple[int, float]]]:
     """Union by timestamp per candidate, keeping existing values on collision."""
     merged: dict[str, list[tuple[int, float]]] = {}
-    for name in set(existing) | set(fresh):
+    for name in sorted(set(existing) | set(fresh)):
         by_t: dict[int, float] = {}
         for t, p in fresh.get(name, []):
             by_t[t] = p
