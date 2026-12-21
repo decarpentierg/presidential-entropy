@@ -1427,6 +1427,17 @@ async function load() {
   const blocs = buildBlocs(p, cDates.length);
   CAND = { dates: cDates, ts: cTs, names, p, blocs };
 
+  // Match the "Candidates shown" slider upper bound to the actual candidate count.
+  const topnInput = document.getElementById("topn");
+  if (topnInput && names.length >= 3) {
+    topnInput.max = String(names.length);
+    if (state.topN > names.length) {
+      state.topN = names.length;
+      topnInput.value = String(state.topN);
+      document.getElementById("topn-value").textContent = String(state.topN);
+    }
+  }
+
   updateFreshness();
   wire();
   render();

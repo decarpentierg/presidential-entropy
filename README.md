@@ -17,7 +17,7 @@ Four views, switched by the tabs at the top:
 
 **Range:** week / 1M / **3M** (default) / 1Y / all (from 1 Jan 2026).
 
-The candidate views draw the N highest-probability candidates (`Candidates shown` slider, 3–36) —
+The candidate views draw the N highest-probability candidates (`Candidates shown` slider, 3–all) —
 ranked at the latest data point for the two time-series views, and at the displayed instant for
 the snapshot, so its bars change membership as the slider moves. The rest, plus the synthetic
 "Other" mass, fold into one grey band. Colours group candidates by political family — the ordering and the families are a
