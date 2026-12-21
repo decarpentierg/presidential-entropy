@@ -91,27 +91,8 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
-
-.eyebrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.eyebrow a {
-  color: var(--muted);
-  text-decoration: none;
-}
-.eyebrow a:hover { color: var(--accent); text-decoration: underline; }
-.eyebrow .sep { opacity: 0.5; }
 
 .freshness {
   display: inline-flex;
