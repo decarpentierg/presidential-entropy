@@ -1008,41 +1008,18 @@ function updateCandidateReadout(i, isScrubbing, keys, map, other, sel) {
     ? fullDateFmt.format(d)
     : "Latest \u00B7 " + shortDateFmt.format(d);
 
-  const items = [];
-  if (sel.size > 0) {
-    const shown = [...sel]
-      .map((n) => [n, (n === OTHER ? other[i] : map[n][i]) || 0])
-      .sort((a, b) => b[1] - a[1]);
-    if (state.tab === "stacked" && shown.length >= 2) {
-      const total = shown.reduce((s, [, v]) => s + v, 0);
-      items.push(`<span class="readout-item">Total: <strong>${pct(total, 1)}</strong></span>`);
-    }
-    const cap = window.innerWidth < 520 ? 3 : 5;
-    for (const [n, v] of shown.slice(0, cap)) {
-      items.push(
-        `<span class="readout-item"><span class="dot" style="background:${colorOf(n)}"></span>` +
-        `${escapeHtml(n)}: <strong>${pct(v, 1)}</strong></span>`
-      );
-    }
-    if (shown.length > cap) {
-      items.push(`<span class="readout-hint">+${shown.length - cap} more</span>`);
-    }
+  // Individual values already live-update in the legend chips below; keep the
+  // top bar single-line so selecting multiple items never shifts the chart.
+  const el = document.getElementById("readout-values");
+  if (state.tab === "stacked" && sel.size >= 2) {
+    let total = 0;
+    for (const n of sel) total += (n === OTHER ? other[i] : map[n][i]) || 0;
+    el.innerHTML = `<span class="readout-item">Selected total: <strong>${pct(total, 1)}</strong></span>`;
+  } else if (!isScrubbing) {
+    el.innerHTML = `<span class="readout-hint">Drag chart to scrub</span>`;
   } else {
-    const top = keys
-      .map((n) => [n, map[n][i] || 0])
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, window.innerWidth < 520 ? 2 : 3);
-    for (const [n, v] of top) {
-      items.push(
-        `<span class="readout-item"><span class="dot" style="background:${colorOf(n)}"></span>` +
-        `${escapeHtml(n)}: <strong>${pct(v, 1)}</strong></span>`
-      );
-    }
+    el.innerHTML = "";
   }
-  if (!isScrubbing && sel.size === 0) {
-    items.push(`<span class="readout-hint">Tap below to compare</span>`);
-  }
-  document.getElementById("readout-values").innerHTML = items.join("");
 }
 
 function renderCandidateLegend(i, keys, map, other, sel) {
